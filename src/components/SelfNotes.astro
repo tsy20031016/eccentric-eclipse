@@ -7,7 +7,7 @@ const storedNotes = closing ? closingNotes : selfNotes;
 const label = closing ? '页尾文字' : '写给自己';
 
 // Keep author numbering in storage, but omit list markers from public text.
-const notes = storedNotes.map(note => note.replace(/^\s*(?:\d+[.．](?!\d)|\d+[、)）]|\(\d+\)|（\d+）)\s*/u, ''));
+const notes = [...new Set(storedNotes.map(note => note.replace(/^\s*(?:\d+[.．](?!\d)|\d+[、)）]|\(\d+\)|（\d+）)\s*/u, '').trim()).filter(Boolean))];
 ---
 
 <section class:list={["self-notes", { closing }]} aria-label={label} data-notes={JSON.stringify(notes)}>
@@ -24,8 +24,24 @@ const notes = storedNotes.map(note => note.replace(/^\s*(?:\d+[.．](?!\d)|\d+[�
     if (notes.length < 2) return;
     const text = root.querySelector<HTMLElement>('.note')!;
     const button = root.querySelector('button')!;
-    let index = Math.floor(Math.random() * notes.length);
-    text.textContent = notes[index];
+    let remaining: string[] = [];
+    function showNextNote() {
+      if (remaining.length === 0) {
+        remaining = [...notes];
+        for (let i = remaining.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
+        }
+        // The next note is popped from the end. Avoid repeating across rounds.
+        const last = remaining.length - 1;
+        if (remaining[last] === text.textContent) {
+          const j = Math.floor(Math.random() * last);
+          [remaining[last], remaining[j]] = [remaining[j], remaining[last]];
+        }
+      }
+      text.textContent = remaining.pop()!;
+    }
+    showNextNote();
     let paused = false;
     let switching = false;
     button.addEventListener('click', () => {
@@ -35,10 +51,8 @@ const notes = storedNotes.map(note => note.replace(/^\s*(?:\d+[.．](?!\d)|\d+[�
     });
     window.setInterval(async () => {
       if (paused || document.hidden || switching) return;
-      const next = (index + 1 + Math.floor(Math.random() * (notes.length - 1))) % notes.length;
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        index = next;
-        text.textContent = notes[index];
+        showNextNote();
         return;
       }
       switching = true;
@@ -46,8 +60,7 @@ const notes = storedNotes.map(note => note.replace(/^\s*(?:\d+[.．](?!\d)|\d+[�
       try {
         await fadeOut.finished;
         if (paused || document.hidden) return;
-        index = next;
-        text.textContent = notes[index];
+        showNextNote();
         fadeOut.cancel();
         await text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1200, easing: 'ease-in-out' }).finished;
       } finally {
