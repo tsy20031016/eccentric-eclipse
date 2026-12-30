@@ -157,7 +157,7 @@ $$
 以黎曼积分为例，对于区间 $[a,b]$ 的一个分割
 
 $$
-P:\quad a=x_0<x_1<\cdots<x_n=b,
+P:\quad a=x_0 \lt x_1 \lt \cdots \lt x_n=b,
 $$
 
 在每个子区间中选取一点
