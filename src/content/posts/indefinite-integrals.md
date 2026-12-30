@@ -82,7 +82,7 @@ $$
 $$
 F(x)=
 \begin{cases}
-x^2\sin\frac{1}{x},&x\neq0,\\
+x^2\sin\frac{1}{x},&x\mathrel{\char"2260}0,\\
 0,&x=0.
 \end{cases}
 $$
@@ -92,7 +92,7 @@ $$
 $$
 F'(x)=
 \begin{cases}
-2x\sin\frac{1}{x}-\cos\frac{1}{x},&x\neq0,\\
+2x\sin\frac{1}{x}-\cos\frac{1}{x},&x\mathrel{\char"2260}0,\\
 0,&x=0.
 \end{cases}
 $$
