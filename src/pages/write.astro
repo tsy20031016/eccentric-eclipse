@@ -1,4 +1,5 @@
 ---
+import "katex/dist/katex.min.css";
 import { encryptDiary } from "../utils/diary-crypto";
 import SelfNotesEditor from "../components/SelfNotesEditor.astro";
 import { getCollection } from "astro:content";
@@ -48,21 +49,6 @@ for (const [path, raw] of Object.entries(rawFiles)) {
 			content="TSY Blog 写作后台"
 		/>
 		<title>Write · TSY</title>
-
-		<link
-			rel="stylesheet"
-			href="https://cdn.jsdelivr.net/npm/katex@0.18.4/dist/katex.min.css"
-		/>
-
-		<script
-			defer
-			src="https://cdn.jsdelivr.net/npm/katex@0.18.4/dist/katex.min.js"
-		></script>
-
-		<script
-			defer
-			src="https://cdn.jsdelivr.net/npm/katex@0.18.4/dist/contrib/auto-render.min.js"
-		></script>
 	</head>
 
 	<body>
@@ -584,7 +570,18 @@ $$"
 			</section>
 		</main>
 
-		<script define:vars={{ apiUrl, postsIndex, rawContents, mathSubjects }}>
+		<script
+			is:inline
+			id="writing-data"
+			type="application/json"
+			set:html={JSON.stringify({ apiUrl, postsIndex, rawContents, mathSubjects }).replaceAll("<", "\\u003c")}
+		></script>
+		<script>
+			import katex from "katex";
+			import renderMathInElement from "katex/contrib/auto-render";
+
+			const { apiUrl, postsIndex, rawContents, mathSubjects } =
+				JSON.parse(document.querySelector("#writing-data").textContent);
 			const ADMIN_PASSWORD_HASH = "ed9c3bac0b759f98ed2fd1599a76001b5f367f9d6a17e099a88bfcddad27d43c";
 
 			const title =
@@ -1319,12 +1316,8 @@ $$"
 					return "";
 				}
 
-				if (!window.katex) {
-					return escapeHtml(expression);
-				}
-
 				try {
-					return window.katex.renderToString(expression, {
+					return katex.renderToString(expression, {
 						displayMode,
 						throwOnError: false,
 						strict: "warn",
@@ -1386,35 +1379,36 @@ $$"
 
 				const blocks = [];
 				let currentBlock = [];
-				let displayClosingDelimiter = null;
+				let closingDelimiter = null;
 
 				for (const line of source.split("\n")) {
 					const trimmedLine = line.trim();
 
-					if (trimmedLine === "$$" || trimmedLine === "\\[") {
-						displayClosingDelimiter = trimmedLine === "$$" ? "$$" : "\\]";
+					if (closingDelimiter) {
 						currentBlock.push(line);
-						continue;
-					}
-
-					if (displayClosingDelimiter) {
-						currentBlock.push(line);
-
-						if (trimmedLine === displayClosingDelimiter) {
+						if (trimmedLine === closingDelimiter) {
 							blocks.push(currentBlock.join("\n"));
 							currentBlock = [];
-							displayClosingDelimiter = null;
+							closingDelimiter = null;
 						}
-
 						continue;
 					}
 
-					if (!line.trim()) {
+					const nextClosingDelimiter = /^```[\w-]*$/.test(trimmedLine) ? "```" : (
+						trimmedLine === "$$" ? "$$" : trimmedLine === "\\[" ? "\\]" : null
+					);
+					const singleLineDisplay = /^\$\$.+\$\$$|^\\\[.+\\\]$/.test(trimmedLine);
+					if (!trimmedLine || nextClosingDelimiter || singleLineDisplay) {
 						if (currentBlock.length) {
 							blocks.push(currentBlock.join("\n"));
 							currentBlock = [];
 						}
-
+						if (nextClosingDelimiter) {
+							closingDelimiter = nextClosingDelimiter;
+							currentBlock.push(line);
+						} else if (singleLineDisplay) {
+							blocks.push(line);
+						}
 						continue;
 					}
 
@@ -1451,7 +1445,7 @@ $$"
 							return `<div class="math-preview">${renderKatexHtml(bracketDisplayMatch[1], true)}</div>`;
 						}
 
-						const inlineMathMatch = value.match(/^\$([^$\n][\s\S]*?)\$$/);
+						const inlineMathMatch = value.match(/^\$([^$\n]+)\$$/);
 						if (inlineMathMatch) {
 							return `<span class="math-inline">${renderKatexHtml(inlineMathMatch[1], false)}</span>`;
 						}
@@ -1519,10 +1513,6 @@ $$"
 
 
 			function renderPreviewMath() {
-				if (!window.renderMathInElement) {
-					return;
-				}
-
 				const delimiters = [
 					{
 						left: "$$",
@@ -1551,16 +1541,7 @@ $$"
 					throwOnError: false,
 				};
 
-				window.renderMathInElement(preview, options);
-			}
-
-
-			function retryPreviewMath(attempt = 0) {
-				renderPreviewMath();
-
-				if (!window.renderMathInElement && attempt < 10) {
-					setTimeout(() => retryPreviewMath(attempt + 1), 150);
-				}
+				renderMathInElement(preview, options);
 			}
 
 
@@ -1574,19 +1555,15 @@ $$"
 					return;
 				}
 
-				if (window.katex) {
-					try {
-						window.katex.render(formula, formulaPreview, {
-							displayMode: false,
-							throwOnError: true,
-							trust: false,
-						});
-					} catch (error) {
-						formulaPreview.classList.add("formula-preview-error");
-						formulaPreview.textContent = `公式错误：${error.message || "请检查 LaTeX"}`;
-					}
-				} else {
-					formulaPreview.textContent = formula;
+				try {
+					katex.render(formula, formulaPreview, {
+						displayMode: false,
+						throwOnError: true,
+						trust: false,
+					});
+				} catch (error) {
+					formulaPreview.classList.add("formula-preview-error");
+					formulaPreview.textContent = `公式错误：${error.message || "请检查 LaTeX"}`;
 				}
 			}
 
@@ -1715,13 +1692,8 @@ $$"
 					? `\n\n$$\n${formula}\n$$\n\n`
 					: `$${formula}$`;
 				insertAtCursor(wrapped);
+				renderPreview();
 			});
-
-			window.addEventListener("load", () => {
-				renderFormulaEditorPreview();
-				retryPreviewMath();
-			}, { once: true });
-
 
 			function renderPreview() {
 				const html =
@@ -1731,13 +1703,15 @@ $$"
 
 				preview.innerHTML = html;
 
-				retryPreviewMath();
+				renderPreviewMath();
 			}
 
 			content.addEventListener("input", renderPreview);
 
-			window.addEventListener("load", renderPreviewMath, { once: true });
-			window.addEventListener("load", renderPreview, { once: true });
+			window.addEventListener("load", () => {
+				renderFormulaEditorPreview();
+				renderPreview();
+			}, { once: true });
 
 
 			function showPreview() {
